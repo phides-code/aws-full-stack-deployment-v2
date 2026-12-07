@@ -1,0 +1,27 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ListDeployBucket",
+            "Effect": "Allow",
+            "Action": "s3:ListBucket",
+            "Resource": "arn:aws:s3:::${AWS_S3_BUCKET}"
+        },
+        {
+            "Sid": "SyncDeployBucketObjects",
+            "Effect": "Allow",
+            "Action": [
+                "s3:PutObject",
+                "s3:DeleteObject",
+                "s3:AbortMultipartUpload"
+            ],
+            "Resource": "arn:aws:s3:::${AWS_S3_BUCKET}/*"
+        },
+        {
+            "Sid": "InvalidateCloudFrontDistribution",
+            "Effect": "Allow",
+            "Action": "cloudfront:CreateInvalidation",
+            "Resource": "arn:aws:cloudfront::${AWS_ACCOUNT_ID}:distribution/${AWS_DISTRIBUTION_ID}"
+        }
+    ]
+}

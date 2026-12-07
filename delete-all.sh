@@ -66,6 +66,40 @@ cloudfront_is_deleted() {
     ! aws cloudfront get-distribution --id "$id" >/dev/null 2>&1
 }
 
+delete_iam_role() {
+    local role_name="$1"
+
+    if ! aws iam get-role --role-name "$role_name" >/dev/null 2>&1; then
+        echo "IAM role ${role_name} not found; skipping."
+        return 0
+    fi
+
+    echo "Deleting IAM role: ${role_name}..."
+
+    local inline_policies
+    inline_policies="$(aws iam list-role-policies --role-name "$role_name" --output json | jq -r '.PolicyNames[]?')"
+    if [ -n "$inline_policies" ]; then
+        while IFS= read -r policy_name; do
+            [ -n "$policy_name" ] || continue
+            echo "  Deleting inline policy: ${policy_name}"
+            aws iam delete-role-policy --role-name "$role_name" --policy-name "$policy_name"
+        done <<< "$inline_policies"
+    fi
+
+    local attached_policies
+    attached_policies="$(aws iam list-attached-role-policies --role-name "$role_name" --output json | jq -r '.AttachedPolicies[]?.PolicyArn')"
+    if [ -n "$attached_policies" ]; then
+        while IFS= read -r policy_arn; do
+            [ -n "$policy_arn" ] || continue
+            echo "  Detaching managed policy: ${policy_arn}"
+            aws iam detach-role-policy --role-name "$role_name" --policy-arn "$policy_arn"
+        done <<< "$attached_policies"
+    fi
+
+    aws iam delete-role --role-name "$role_name"
+    echo "Deleted IAM role: ${role_name}"
+}
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
@@ -83,11 +117,14 @@ require_cmd mktemp
 
 # Required variables (these will be prepended by setup.sh later)
 require_var PROJECT_NAME
-require_var SERVICE_NAME
+require_var BACKEND_REPO_NAME
+require_var FRONTEND_REPO_NAME
 require_var AWS_REGION
 require_var S3_BUCKET_NAME
 require_var CLOUDFRONT_DISTRIBUTION_ID
 require_var CLOUDFRONT_OAC_ID
+require_var BACKEND_IAM_ROLE_NAME
+require_var FRONTEND_IAM_ROLE_NAME
 
 echo "=== Deleting CloudFront distribution and related resources ==="
 
@@ -153,7 +190,7 @@ else
     echo "S3 bucket not found; skipping."
 fi
 
-frontend_dir="${PROJECT_NAME}-frontend"
+frontend_dir="$FRONTEND_REPO_NAME"
 if [ ! -d "$frontend_dir" ]; then
     die "Expected frontend directory not found: ${frontend_dir}"
 fi
@@ -167,7 +204,7 @@ fi
 gh repo delete "$frontend_repo" --yes
 
 echo "=== Deleting backend resources ==="
-cd "../$SERVICE_NAME"
+cd "../$BACKEND_REPO_NAME"
 
 echo "Deleting backend CloudFormation stack..."
 echo "Deleting backend CloudFormation stack (auto-confirm enabled)..."
@@ -191,5 +228,9 @@ fi
 gh repo delete "$backend_repo" --yes
 
 cd ..
+
+echo "=== Deleting IAM OIDC deploy roles ==="
+delete_iam_role "$FRONTEND_IAM_ROLE_NAME"
+delete_iam_role "$BACKEND_IAM_ROLE_NAME"
 
 echo "=== All resources deleted ==="

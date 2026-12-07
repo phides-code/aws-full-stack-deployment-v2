@@ -27,15 +27,18 @@ This project provides a fully-automated template for deploying multiple serverle
     - Deploy additional backends and frontends into the same project.
 - **Automated setup**
     - GitHub repo creation (public or private)
-    - Secrets injection (AWS keys + CloudFront secret)
+    - Least-privilege IAM OIDC deploy roles with inline policies for backend and frontend (no static AWS keys in GitHub)
+    - GitHub Actions secrets injection (`AWS_ROLE_ARN`, CloudFront secret, and deployment config)
     - Template variable replacement in both backend + frontend
 - **Automated CI/CD**
-    - Backend: Go build → CloudFormation deploy
-    - Frontend: Vite build → S3 sync → CloudFront invalidation
+    - Backend: Go test/build → SAM CloudFormation deploy (via AWS OIDC)
+    - Frontend: Vite build → S3 sync → CloudFront invalidation (via AWS OIDC)
 
 ## Prerequisites
 
-- [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) configured with appropriate credentials
+- [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) configured with appropriate credentials and default region
+- GitHub Actions OIDC Identity Provider configured in AWS IAM (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`)
+- Bootstrapped AWS SAM managed stack (`aws-sam-cli-managed-default`) in your target AWS region
 - Bash shell (Linux or macOS recommended)
 - jq (for JSON processing, if used in scripts)
 - [git](https://git-scm.com/) (for version control and repository setup)
@@ -68,7 +71,7 @@ This project provides a fully-automated template for deploying multiple serverle
 
 ## Cleanup
 
-To remove all deployed resources, run:
+To remove all deployed resources (CloudFront distribution, OAC, S3 bucket, backend CloudFormation stack, GitHub repos, and IAM OIDC deploy roles), run inside `<project-name>-parent/`:
 
 ```bash
 ./delete-all.sh
